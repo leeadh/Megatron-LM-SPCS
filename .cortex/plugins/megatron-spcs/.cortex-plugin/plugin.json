@@ -1,0 +1,6 @@
+{
+  "name": "megatron-spcs",
+  "description": "Manage Megatron-LM pre-training pipelines on Snowpark Container Services (SPCS)",
+  "version": "1.1.0",
+  "instructions": "AGENTS.md"
+}

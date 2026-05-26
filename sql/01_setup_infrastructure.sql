@@ -1,0 +1,65 @@
+-- ============================================================
+-- Megatron-LM SPCS: Infrastructure Setup
+-- ============================================================
+-- Run this script once to create all Snowflake objects needed
+-- for Megatron-LM pre-training on SPCS.
+-- ============================================================
+
+USE ROLE ACCOUNTADMIN;
+
+-- 1. Database and Schema
+CREATE DATABASE IF NOT EXISTS MEGATRON_DB;
+CREATE SCHEMA IF NOT EXISTS MEGATRON_DB.TRAINING;
+
+-- 2. Image Repository
+CREATE IMAGE REPOSITORY IF NOT EXISTS MEGATRON_DB.TRAINING.MEGATRON_REPO;
+SHOW IMAGE REPOSITORIES IN SCHEMA MEGATRON_DB.TRAINING;
+
+-- 3. Stages
+CREATE STAGE IF NOT EXISTS MEGATRON_DB.TRAINING.RAW_DATA_STAGE
+  ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE');
+CREATE STAGE IF NOT EXISTS MEGATRON_DB.TRAINING.PROCESSED_DATA_STAGE
+  ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE');
+CREATE STAGE IF NOT EXISTS MEGATRON_DB.TRAINING.CHECKPOINT_STAGE
+  ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE');
+CREATE STAGE IF NOT EXISTS MEGATRON_DB.TRAINING.VOCAB_STAGE
+  ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE');
+CREATE STAGE IF NOT EXISTS MEGATRON_DB.TRAINING.SPECS_STAGE
+  ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE');
+
+-- 4. External Access Integration (for downloading weights, pip packages)
+CREATE NETWORK RULE IF NOT EXISTS MEGATRON_DB.TRAINING.MEGATRON_EGRESS_RULE
+  MODE = EGRESS
+  TYPE = HOST_PORT
+  VALUE_LIST = (
+    'pypi.org',
+    'files.pythonhosted.org',
+    'huggingface.co',
+    'cdn-lfs.hf.co',
+    'cdn-lfs-us-1.hf.co',
+    'github.com',
+    'raw.githubusercontent.com'
+  );
+
+CREATE EXTERNAL ACCESS INTEGRATION IF NOT EXISTS MEGATRON_EAI
+  ALLOWED_NETWORK_RULES = (MEGATRON_DB.TRAINING.MEGATRON_EGRESS_RULE)
+  ENABLED = TRUE;
+
+-- 5. Compute Pool (GPU_NV_S for demo, GPU_NV_L for production)
+-- Demo pool: 1x A10G (24GB VRAM) - GPT-2 Small (117M params)
+CREATE COMPUTE POOL IF NOT EXISTS MEGATRON_GPU_POOL
+  MIN_NODES = 1
+  MAX_NODES = 1
+  INSTANCE_FAMILY = GPU_NV_S
+  AUTO_SUSPEND_SECS = 600
+  AUTO_RESUME = TRUE;
+
+-- Production pool (uncomment when ready):
+-- CREATE COMPUTE POOL IF NOT EXISTS MEGATRON_GPU_POOL_PROD
+--   MIN_NODES = 1
+--   MAX_NODES = 1
+--   INSTANCE_FAMILY = GPU_NV_L  -- 8x A100 (320GB VRAM)
+--   AUTO_SUSPEND_SECS = 3600;
+
+-- 6. Verify
+DESCRIBE COMPUTE POOL MEGATRON_GPU_POOL;

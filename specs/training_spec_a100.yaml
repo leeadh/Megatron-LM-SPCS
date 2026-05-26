@@ -1,0 +1,65 @@
+spec:
+  containers:
+  - name: megatron-training
+    image: /megatron_db/training/megatron_repo/megatron-lm:latest
+    command:
+      - /bin/bash
+      - /workspace/train_entrypoint.sh
+    env:
+      # GPU Configuration (8x A100 for GPU_NV_L)
+      NUM_GPUS: "8"
+      TP_SIZE: "4"
+      PP_SIZE: "2"
+      # Model: GPT-2 XL (1.5B parameters)
+      NUM_LAYERS: "48"
+      HIDDEN_SIZE: "1600"
+      NUM_ATTENTION_HEADS: "25"
+      SEQ_LENGTH: "2048"
+      MAX_POSITION_EMBEDDINGS: "2048"
+      # Training
+      MICRO_BATCH_SIZE: "4"
+      GLOBAL_BATCH_SIZE: "64"
+      TRAIN_ITERS: "100000"
+      SAVE_INTERVAL: "5000"
+      LOG_INTERVAL: "100"
+      EVAL_INTERVAL: "1000"
+      EVAL_ITERS: "20"
+      LR: "3.0e-4"
+      # Paths
+      DATA_PATH: "/data/processed/corpus_text_document"
+      VOCAB_FILE: "/vocab/gpt2-vocab.json"
+      MERGE_FILE: "/vocab/gpt2-merges.txt"
+      CHECKPOINT_DIR: "/checkpoints"
+      # NCCL tuning for A100 NVLink
+      NCCL_IB_DISABLE: "1"
+      NCCL_SOCKET_IFNAME: "eth0"
+      CUDA_DEVICE_MAX_CONNECTIONS: "1"
+    resources:
+      requests:
+        memory: 900Gi
+        nvidia.com/gpu: 8
+      limits:
+        memory: 1000Gi
+        nvidia.com/gpu: 8
+    volumeMounts:
+    - name: processed-data
+      mountPath: /data/processed
+    - name: vocab
+      mountPath: /vocab
+    - name: checkpoints
+      mountPath: /checkpoints
+    - name: shm
+      mountPath: /dev/shm
+  volumes:
+  - name: processed-data
+    source: "@MEGATRON_DB.TRAINING.PROCESSED_DATA_STAGE"
+  - name: vocab
+    source: "@MEGATRON_DB.TRAINING.VOCAB_STAGE"
+  - name: checkpoints
+    source: "@MEGATRON_DB.TRAINING.CHECKPOINT_STAGE"
+  - name: shm
+    source: memory
+    size: 64Gi
+  logExporters:
+    eventTableConfig:
+      logLevel: INFO

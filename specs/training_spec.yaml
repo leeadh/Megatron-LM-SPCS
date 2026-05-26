@@ -1,0 +1,63 @@
+spec:
+  containers:
+  - name: megatron-training
+    image: /megatron_db/training/megatron_repo/megatron-lm:latest
+    command:
+      - /bin/bash
+      - -c
+      - |
+        pip install transformers tokenizers &&
+        echo "=== Megatron-LM: Indonesian Fintech/Telco Pre-Training ===" &&
+        echo "689 documents of Indonesian banking, PLN, credit scoring, telco data" &&
+        mkdir -p /tmp/data /tmp/checkpoints &&
+        cp -r /data/processed/* /tmp/data/ &&
+        ls -la /tmp/data/ &&
+        echo "=== Starting Training ===" &&
+        torchrun --nproc_per_node=1 /workspace/Megatron-LM/pretrain_gpt.py \
+          --num-layers 4 --hidden-size 256 --num-attention-heads 4 \
+          --seq-length 128 --max-position-embeddings 128 \
+          --micro-batch-size 4 --global-batch-size 4 \
+          --train-iters 500 --lr 6.0e-4 --lr-decay-iters 500 \
+          --lr-decay-style cosine --min-lr 6.0e-5 --lr-warmup-fraction 0.01 \
+          --weight-decay 0.1 --clip-grad 1.0 --fp16 \
+          --no-masked-softmax-fusion --transformer-impl local \
+          --no-persist-layer-norm --no-gradient-accumulation-fusion \
+          --log-interval 25 --save-interval 250 --eval-interval 100 --eval-iters 5 \
+          --data-path /tmp/data/corpus_text_document \
+          --tokenizer-type GPT2BPETokenizer \
+          --vocab-file /vocab/gpt2-vocab.json --merge-file /vocab/gpt2-merges.txt \
+          --save /tmp/checkpoints \
+          --tensor-model-parallel-size 1 --pipeline-model-parallel-size 1 \
+          --split 969,30,1 &&
+        echo "=== Copying checkpoints to stage ===" &&
+        cp -r /tmp/checkpoints/* /checkpoints/ &&
+        echo "=== Training Complete ==="
+    resources:
+      requests:
+        memory: 20Gi
+        nvidia.com/gpu: 1
+      limits:
+        memory: 24Gi
+        nvidia.com/gpu: 1
+    volumeMounts:
+    - name: processed-data
+      mountPath: /data/processed
+    - name: vocab
+      mountPath: /vocab
+    - name: checkpoints
+      mountPath: /checkpoints
+    - name: shm
+      mountPath: /dev/shm
+  volumes:
+  - name: processed-data
+    source: "@MEGATRON_DB.TRAINING.PROCESSED_DATA_STAGE"
+  - name: vocab
+    source: "@MEGATRON_DB.TRAINING.VOCAB_STAGE"
+  - name: checkpoints
+    source: "@MEGATRON_DB.TRAINING.CHECKPOINT_STAGE"
+  - name: shm
+    source: memory
+    size: 8Gi
+  logExporters:
+    eventTableConfig:
+      logLevel: INFO

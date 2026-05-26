@@ -1,0 +1,40 @@
+spec:
+  containers:
+  - name: megatron-preprocess
+    image: /megatron_db/training/megatron_repo/megatron-lm:latest
+    command:
+      - /bin/bash
+      - -c
+      - |
+        pip install transformers tokenizers &&
+        /workspace/preprocess_entrypoint.sh
+    env:
+      INPUT_FILE: "/data/raw/indonesian_fintech_corpus.jsonl"
+      OUTPUT_PREFIX: "/data/processed/corpus"
+      VOCAB_FILE: "/vocab/gpt2-vocab.json"
+      MERGE_FILE: "/vocab/gpt2-merges.txt"
+      NUM_WORKERS: "2"
+    resources:
+      requests:
+        memory: 4Gi
+        nvidia.com/gpu: 1
+      limits:
+        memory: 8Gi
+        nvidia.com/gpu: 1
+    volumeMounts:
+    - name: raw-data
+      mountPath: /data/raw
+    - name: processed-data
+      mountPath: /data/processed
+    - name: vocab
+      mountPath: /vocab
+  volumes:
+  - name: raw-data
+    source: "@MEGATRON_DB.TRAINING.RAW_DATA_STAGE"
+  - name: processed-data
+    source: "@MEGATRON_DB.TRAINING.PROCESSED_DATA_STAGE"
+  - name: vocab
+    source: "@MEGATRON_DB.TRAINING.VOCAB_STAGE"
+  logExporters:
+    eventTableConfig:
+      logLevel: INFO
